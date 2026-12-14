@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Japanese Population &amp; Infrastructure — US Metros</title>
+<link rel="stylesheet" href="vendor/leaflet.css"/>
+<style>
+  :root{
+    --bg:#0d1117; --panel:#131a23; --panel2:#182230; --line:#243244;
+    --txt:#e6edf3; --dim:#8b98a8; --accent:#4fc3f7; --warn:#f0b429;
+    --dining:#ef476f; --grocery:#06d6a0; --retail:#ffd166; --health:#118ab2;
+    --education:#9b5de5; --worship:#f78c6b; --culture:#00bbf9;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    background:var(--bg);color:var(--txt);overflow:hidden}
+  #app{display:flex;height:100vh;width:100vw}
+  #mapwrap{position:relative;flex:1;min-width:0}
+  #map{position:absolute;inset:0;background:#0b1017}
+
+  /* ---------------- top bar ---------------- */
+  #bar{position:absolute;z-index:1200;top:0;left:0;right:0;padding:10px 12px;
+    background:linear-gradient(180deg,rgba(13,17,23,.96),rgba(13,17,23,.78));
+    border-bottom:1px solid var(--line);backdrop-filter:blur(8px)}
+  #bar h1{margin:0;font-size:15px;font-weight:650;letter-spacing:.2px}
+  #bar h1 span{color:var(--dim);font-weight:400;font-size:12px;margin-left:8px}
+  .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px}
+  .lbl{font-size:11px;color:var(--dim);text-transform:uppercase;letter-spacing:.6px}
+  select,input[type=search]{background:var(--panel2);color:var(--txt);border:1px solid var(--line);
+    border-radius:7px;padding:5px 8px;font-size:12px;outline:none}
+  select:focus,input[type=search]:focus{border-color:var(--accent)}
+  .chip{display:inline-flex;align-items:center;gap:6px;padding:4px 9px;border-radius:999px;
+    border:1px solid var(--line);background:var(--panel2);font-size:11.5px;cursor:pointer;
+    user-select:none;transition:.12s;color:var(--dim)}
+  .chip.on{color:var(--txt);border-color:currentColor}
+  .chip .dot{width:8px;height:8px;border-radius:50%;background:currentColor;opacity:.85}
+  .chip.off{opacity:.35}
+
+  /* ---------------- legend ---------------- */
+  #legend{position:absolute;z-index:1100;left:12px;bottom:12px;background:rgba(19,26,35,.94);
+    border:1px solid var(--line);border-radius:10px;padding:9px 11px;font-size:11px;min-width:190px}
+  #legend .bar{height:9px;border-radius:5px;margin:6px 0 4px}
+  #legend .sc{display:flex;justify-content:space-between;color:var(--dim);font-size:10px}
+  #legend .note{color:var(--dim);font-size:10px;margin-top:6px;line-height:1.35}
+
+  /* ---------------- bubbles ---------------- */
+  .bub{border-radius:50%;display:flex;align-items:center;justify-content:center;
+    color:#fff;font-weight:700;text-shadow:0 1px 3px rgba(0,0,0,.75);
+    transition:transform .12s;letter-spacing:-.3px}
+  .bub:hover{transform:scale(1.06);z-index:999!important}
+  .bub.sel{outline:3px solid #fff;outline-offset:1px}
+
+  /* ---------------- panel ---------------- */
+  #panel{width:392px;flex:0 0 392px;background:var(--panel);border-left:1px solid var(--line);
+    display:flex;flex-direction:column;overflow:hidden}
+  #panel .hd{padding:12px 14px;border-bottom:1px solid var(--line)}
+  #panel .hd h2{margin:0;font-size:16px}
+  #panel .hd .sub{color:var(--dim);font-size:11.5px;margin-top:3px}
+  #stats{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--line)}
+  #stats .s{background:var(--panel);padding:9px 12px}
+  #stats .s b{display:block;font-size:16px;font-weight:650}
+  #stats .s i{font-style:normal;color:var(--dim);font-size:10.5px;text-transform:uppercase;letter-spacing:.5px}
+  #body{overflow-y:auto;flex:1;padding:10px 12px 24px}
+  .sec{margin-bottom:16px}
+  .sec h3{margin:0 0 7px;font-size:11px;text-transform:uppercase;letter-spacing:.7px;color:var(--dim)}
+  .bkrow{display:grid;grid-template-columns:96px 1fr 42px;gap:7px;align-items:center;margin-bottom:5px;
+    font-size:12px;cursor:pointer}
+  .bkrow .nm{color:var(--dim);text-transform:capitalize}
+  .bkrow .track{height:9px;background:#0c1219;border-radius:5px;overflow:hidden}
+  .bkrow .fill{height:100%;border-radius:5px}
+  .bkrow b{text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
+  .bkrow:hover .nm{color:var(--txt)}
+  .list{display:flex;flex-direction:column;gap:1px}
+  .item{padding:6px 8px;border-radius:6px;font-size:12px;display:flex;gap:8px;align-items:flex-start;cursor:default}
+  .item:hover{background:var(--panel2)}
+  .item .sw{width:3px;border-radius:2px;flex:0 0 3px;align-self:stretch;margin-top:2px}
+  .item .tx{flex:1;min-width:0}
+  .item .tx .nm{font-weight:550;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .item .tx .mt{color:var(--dim);font-size:10.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .item a{color:var(--accent);text-decoration:none;font-size:10.5px}
+  .rank{display:flex;justify-content:space-between;padding:5px 7px;border-radius:6px;font-size:12px;cursor:pointer;gap:8px}
+  .rank:hover{background:var(--panel2)}
+  .rank .v{color:var(--dim);font-variant-numeric:tabular-nums}
+  .rank.cur{background:#1d2b3d}
+  .hint{color:var(--dim);font-size:11.5px;line-height:1.5}
+  .empty{color:var(--dim);font-size:12px;padding:14px 4px}
+  .kbd{background:var(--panel2);border:1px solid var(--line);border-radius:4px;padding:0 4px;font-size:10px}
+  .leaflet-container{background:#0b1017;font-family:inherit}
+  .leaflet-control-attribution{background:rgba(13,17,23,.8)!important;color:#6b7787!important;font-size:9px!important}
+  .leaflet-control-attribution a{color:#7f8ea3!important}
+  .leaflet-bar a{background:var(--panel2)!important;color:var(--txt)!important;border-color:var(--line)!important}
+  .leaflet-bar a:hover{background:#22303f!important}
+  .tip{background:rgba(13,17,23,.96);border:1px solid var(--line);color:var(--txt);font-size:11px;
+    border-radius:7px;box-shadow:none;padding:6px 9px}
+  .tip b{font-size:12px}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="mapwrap">
+    <div id="map"></div>
+    <div id="bar">
+      <h1>Japanese population &amp; infrastructure in US metros
+        <span id="natl">loading…</span></h1>
+      <div class="row">
+        <span class="lbl">Bubble =</span>
+        <select id="metric">
+          <option value="jp">Japanese population</option>
+          <option value="pct">Japanese share of metro (%)</option>
+          <option value="n">Japanese POIs (count)</option>
+          <option value="per10k">POIs per 10k Japanese</option>
+          <option value="dining">Restaurants per 10k Japanese</option>
+        </select>
+        <span class="lbl" style="margin-left:6px">Layers</span>
+        <span id="chips" class="row" style="margin:0;gap:6px"></span>
+      </div>
+    </div>
+    <div id="legend">
+      <div id="legTitle" style="font-weight:600">Japanese population</div>
+      <div class="bar" id="legBar"></div>
+      <div class="sc"><span id="legMin"></span><span id="legMax"></span></div>
+      <div class="note" id="legNote"></div>
+    </div>
+  </div>
+
+  <div id="panel">
+    <div class="hd">
+      <h2 id="pTitle">United States</h2>
+      <div class="sub" id="pSub">Click a bubble for the metro breakdown · scroll to zoom</div>
+    </div>
+    <div id="stats"></div>
+    <div id="body"></div>
+  </div>
+</div>
+
+<script src="vendor/leaflet.js"></script>
+<script>
+const LAYER_META = {
+  dining:    {label:"Restaurants",  color:"#ef476f"},
+  grocery:   {label:"Markets",      color:"#06d6a0"},
+  retail:    {label:"Retail/brands",color:"#ffd166"},
+  health:    {label:"Health/clinics",color:"#118ab2"},
+  education: {label:"Schools",      color:"#9b5de5"},
+  worship:   {label:"Temples/churches",color:"#f78c6b"},
+  culture:   {label:"Culture/civic",color:"#00bbf9"},
+};
+const METRIC = {
+  jp:     {label:"Japanese population", fmt:v=>v.toLocaleString(), scale:["#123a5c","#1d6fa5","#2f9dd4","#63c8ee","#a7e6fb"]},
+  pct:    {label:"Japanese share of metro", fmt:v=>v.toFixed(2)+"%", scale:["#123a5c","#1d6fa5","#2f9dd4","#63c8ee","#a7e6fb"]},
+  n:      {label:"Japanese POIs", fmt:v=>v.toLocaleString(), scale:["#3b2350","#7b3fa0","#b05fc4","#dd8ad6","#f7c6e8"]},
+  per10k: {label:"POIs per 10k Japanese", fmt:v=>v.toFixed(1), scale:["#1c3b2a","#2f6b45","#4f9d63","#84c67f","#c3e8b3"]},
+  dining: {label:"Restaurants per 10k Japanese", fmt:v=>v.toFixed(1), scale:["#4a1a24","#8c2c3d","#c74f5f","#ea8794","#ffc4cb"]},
+};
+
+let DATA=null, POINTS={}, active = new Set(Object.keys(LAYER_META));
+let metric="jp", selected=null, bubbleLayer=null, poiLayer=null;
+
+const map = L.map('map',{zoomControl:true, minZoom:3, maxZoom:14, worldCopyJump:false,
+  preferCanvas:false}).setView([38.6,-96.5],4);
+L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',{
+  attribution:'Basemap &copy; Esri · POI: Overture Maps + OSM &copy; ODbL · Population: ACS 2024 5-yr',
+  maxZoom:16}).addTo(map);
+L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}',
+  {maxZoom:16, opacity:.9}).addTo(map);
+
+bubbleLayer = L.layerGroup().addTo(map);
+poiLayer = L.layerGroup().addTo(map);
+outlineLayer = L.layerGroup().addTo(map);
+
+/* ---------------- helpers ---------------- */
+const lerp=(a,b,t)=>a+(b-a)*t;
+function hex2rgb(h){return [parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)];}
+function rampColor(stops,v){
+  const t=Math.max(0,Math.min(1,v));
+  const x=t*(stops.length-1), i=Math.min(stops.length-2,Math.floor(x)), f=x-i;
+  const a=hex2rgb(stops[i]), b=hex2rgb(stops[i+1]);
+  return `rgb(${Math.round(lerp(a[0],b[0],f))},${Math.round(lerp(a[1],b[1],f))},${Math.round(lerp(a[2],b[2],f))})`;
+}
+function valFor(m){
+  if(metric==='pct') return m.pct||0;
+  if(metric==='n') return layerSum(m);
+  if(metric==='per10k') return m.per10k||0;
+  if(metric==='dining') return m.dining_per10k||0;
+  return m.jp||0;
+}
+function layerSum(m){let s=0;for(const k of active)s+=(m.c[k]||0);return s;}
+function layerSumAll(m){let s=0;for(const k in m.c)s+=m.c[k];return s;}
+
+/* ---------------- bubbles ---------------- */
+let SHOWN=0;
+function drawBubbles(){
+  bubbleLayer.clearLayers();
+  // declutter: a national view cannot read 502 circles, so show the leaders
+  const z = map.getZoom();
+  let pool = DATA.metros;
+  const cap = z<=4 ? 110 : (z===5 ? 240 : Infinity);
+  if (cap < pool.length) pool = [...pool].sort((a,b)=>valFor(b)-valFor(a)).slice(0,cap);
+  SHOWN = pool.length;
+  const vals = DATA.metros.map(valFor);
+  const vmax = Math.max(...vals, 1);
+  const useSqrt = ['jp','n'].includes(metric);
+  const norm = v => useSqrt ? Math.sqrt(v/vmax) : v/vmax;
+  // shrink bubbles when zoomed out: 0.62 at z3 → 1.0 at z6+
+  const zf = Math.max(0.62, Math.min(1, 0.62 + (map.getZoom()-3)*0.127));
+  const RMAX = 42 * zf;
+  for(const m of pool){
+    const v = valFor(m);
+    if(!v) continue;
+    const t = norm(v);
+    // area encodes magnitude only for count metrics; ratios are colour-only
+    const r = useSqrt ? Math.max(5.5*zf+2, 6*zf + RMAX*t) : Math.max(8, 13*zf);
+    const color = rampColor(METRIC[metric].scale, useSqrt? Math.pow(t,1.35) : t);
+    const showNum = r>=13 && v>0;
+    const txt = showNum ? METRIC[metric].fmt(v).replace(/,/g,'') : '';
+    const fs = r<16?9:(r<22?11:(r<30?12:13));
+    const html = `<div class="bub${selected===m.g?' sel':''}" style="width:${r*2}px;height:${r*2}px;
+      background:${color};border:1.5px solid rgba(255,255,255,.55);font-size:${fs}px">${txt}</div>`;
+    const icon = L.divIcon({html, className:'', iconSize:[r*2,r*2], iconAnchor:[r,r]});
+    const mk = L.marker([m.lat,m.lon],{icon, zIndexOffset: Math.round(v)}).addTo(bubbleLayer);
+    mk.on('click',()=>selectMetro(m.g, true));
+    const top3 = Object.entries(m.c).filter(([,n])=>n).sort((a,b)=>b[1]-a[1]).slice(0,3)
+      .map(([k,n])=>`${n} ${LAYER_META[k].label.toLowerCase()}`).join(' · ');
+    mk.bindTooltip(`<b>${m.name}</b><br>${m.jp.toLocaleString()} Japanese (${m.pct.toFixed(2)}% of ${m.pop.toLocaleString()})<br>
+      ${layerSumAll(m).toLocaleString()} mapped places${top3?' — '+top3:''}`,{className:'tip',direction:'top',offset:[0,-r]});
+  }
+}
+
+/* ---------------- POI dots ---------------- */
+function drawPois(geoid){
+  poiLayer.clearLayers();
+  const arr = POINTS[geoid]; if(!arr) return;
+  for(const p of arr){
+    if(!active.has(p[1])) continue;
+    const c = LAYER_META[p[1]].color;
+    L.circleMarker([p[2],p[3]],{radius:4.5,color:c,weight:1.5,fillColor:c,fillOpacity:.85})
+      .bindPopup(`<b>${esc(p[0]||'(no name)')}</b><br><span style="color:#8b98a8">${LAYER_META[p[1]].label}</span>
+        ${p[5]?`<br>${esc(p[5])}`:''}${p[6]?`, ${esc(p[6])}`:''}${p[7]?` ${esc(p[7])}`:''}
+        ${p[8]?`<br>${esc(p[8])}`:''}${p[9]?`<br><a href="${esc(p[9])}" target="_blank" rel="noopener">website</a>`:''}`)
+      .addTo(poiLayer);
+  }
+}
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+/* viewport dots when zoomed in without a selection */
+function drawViewportPois(){
+  if(selected || map.getZoom()<8) return;
+  poiLayer.clearLayers();
+  const b=map.getBounds(), lim=b.pad(0.02); let n=0;
+  for(const g in POINTS){
+    for(const p of POINTS[g]){
+      if(n>2500) return;
+      if(!active.has(p[1])) continue;
+      if(!lim.contains([p[2],p[3]])) continue;
+      const c=LAYER_META[p[1]].color;
+      L.circleMarker([p[2],p[3]],{radius:4,color:c,weight:1,fillColor:c,fillOpacity:.8})
+        .bindPopup(`<b>${esc(p[0]||'')}</b><br><span style="color:#8b98a8">${LAYER_META[p[1]].label}</span>`)
+        .addTo(poiLayer); n++;
+    }
+  }
+}
+
+/* ---------------- panel ---------------- */
+function selectMetro(geoid, fly){
+  selected = geoid;
+  const m = DATA.metros.find(x=>x.g===geoid);
+  if(!m) return;
+  if(fly) map.flyToBounds(L.latLngBounds([[m.b[1],m.b[0]],[m.b[3],m.b[2]]]),{maxZoom:9,duration:.7});
+  outlineLayer.clearLayers();
+  if(m.o) L.geoJSON(m.o,{style:{color:'#4fc3f7',weight:1.6,opacity:.85,fill:false,dashArray:'4 3'}}).addTo(outlineLayer);
+  drawBubbles(); drawPois(geoid); renderPanel(m);
+}
+function renderPanel(m){
+  if(!m){ // national view
+    document.getElementById('pTitle').textContent='United States';
+    document.getElementById('pSub').textContent='Click a bubble for the metro breakdown · scroll to zoom';
+    const totJp=DATA.metros.reduce((a,x)=>a+x.jp,0);
+    const totP=DATA.metros.reduce((a,x)=>a+layerSumAll(x),0);
+    document.getElementById('stats').innerHTML=stat(totJp.toLocaleString(),'Japanese (alone or combo)')+
+      stat(DATA.metros.length,'Metro areas')+stat(totP.toLocaleString(),'Japanese POIs')+
+      stat((totP/(totJp/10000)).toFixed(1),'POIs per 10k Japanese');
+    const top=[...DATA.metros].sort((a,b)=>valFor(b)-valFor(a)).slice(0,25);
+    document.getElementById('body').innerHTML=`<div class="sec"><h3>Top 25 — ${METRIC[metric].label}</h3>
+      <div class="list">${top.map((x,i)=>`<div class="rank" data-g="${x.g}">
+        <span>${i+1}. ${esc(x.short)} <span style="color:#5b6879">${x.micro?'micro':''}</span></span>
+        <span class="v">${METRIC[metric].fmt(valFor(x))}</span></div>`).join('')}</div></div>
+      <div class="sec"><h3>How to read this</h3><div class="hint">
+      Circle size and colour = <b>${METRIC[metric].label}</b>. Select a bubble to break it down by
+      restaurants, markets, retail, health, education, worship and civic organisations, and to plot the
+      individual places. Zoom past level 8 without selecting to see POIs under the cursor.
+      <span class="kbd">Double-click</span> to reset.</div></div>
+      <div class="sec"><h3>Sources &amp; limits</h3><div class="hint">
+      <b>Population</b> — ACS 2024 5-year (B02018 Japanese alone or in any combination; B02015 alone,
+      Okinawan; B01003; B19013) at CBSA level via the Census Reporter API. ${(100*(DATA.covered||0)/(DATA.us_total||1)).toFixed(0)}%
+      of the ${(DATA.us_total||0).toLocaleString()} Japanese in the US fall inside these ${DATA.metros.length} metros.<br><br>
+      <b>Places</b> — Overture Maps places (2026-11-18.0), filtered by Japanese taxonomy and
+      self-identified Japanese names, plus an OpenStreetMap pass for Buddhist/Shinto institutions.
+      Counts are <i>mapped places</i>, not registers: coverage varies by city, and supermarket sushi
+      kiosks and car dealers are deliberately excluded.<br><br>
+      <b>Thinnest layer</b> — health. Japanese-speaking clinics mostly carry family names, so only
+      explicitly Japanese-named practices are caught.</div></div>`;
+    bindRanks();
+    return;
+  }
+  document.getElementById('pTitle').textContent=m.short;
+  document.getElementById('pSub').textContent=m.name.replace(/ (Metro|Micro) Area$/,'');
+  document.getElementById('stats').innerHTML=
+    stat(m.jp.toLocaleString(),'Japanese (any combination)')+
+    stat(m.pct.toFixed(2)+'%','of metro population')+
+    stat(layerSumAll(m).toLocaleString(),'mapped POIs')+
+    stat(m.dining_per10k!=null?m.dining_per10k.toFixed(1):'–','restaurants / 10k JP');
+  const tot=layerSumAll(m)||1;
+  const bars=Object.keys(LAYER_META).map(k=>{
+    const v=m.c[k]||0;
+    return `<div class="bkrow" data-layer="${k}"><span class="nm">${LAYER_META[k].label}</span>
+      <span class="track"><span class="fill" style="width:${(100*v/tot).toFixed(1)}%;background:${LAYER_META[k].color}"></span></span>
+      <b>${v}</b></div>`;}).join('');
+  const arr=(POINTS[m.g]||[]).filter(p=>active.has(p[1]));
+  const shown=arr.slice(0,400);
+  document.getElementById('body').innerHTML=`
+    <div class="sec"><h3>Breakdown</h3>${bars}</div>
+    <div class="sec"><h3>Metro facts</h3>
+      <div class="hint">
+      Total population <b>${(m.pop||0).toLocaleString()}</b><br>
+      Japanese alone (ACS B02015) <b>${(m.jp_alone||0).toLocaleString()}</b><br>
+      Median household income <b>${m.inc?('$'+m.inc.toLocaleString()):'–'}</b><br>
+      POIs per 10k Japanese <b>${m.per10k??'–'}</b>
+      </div></div>
+    <div class="sec"><h3>Places (${arr.length}${arr.length>shown.length?' — first 400':''})</h3>
+      <div class="list">${shown.map(p=>`<div class="item">
+        <span class="sw" style="background:${LAYER_META[p[1]].color}"></span>
+        <span class="tx"><span class="nm">${esc(p[0]||'(unnamed)')}</span>
+        <span class="mt">${LAYER_META[p[1]].label} · ${esc([p[5],p[6],p[7]].filter(Boolean).join(', '))}
+        ${p[9]?` · <a href="${esc(p[9])}" target="_blank" rel="noopener">site</a>`:''}</span></span></div>`).join('')}</div>
+    </div>`;
+  document.querySelectorAll('.bkrow').forEach(el=>el.onclick=()=>{
+    const k=el.dataset.layer; const on=active.has(k);
+    toggleLayer(k,!on);
+  });
+}
+const stat=(v,l)=>`<div class="s"><b>${v}</b><i>${l}</i></div>`;
+
+/* ---------------- controls ---------------- */
+function buildChips(){
+  const el=document.getElementById('chips'); el.innerHTML='';
+  for(const k in LAYER_META){
+    const c=document.createElement('span');
+    c.className='chip on'; c.style.color=LAYER_META[k].color; c.dataset.k=k;
+    c.innerHTML=`<span class="dot"></span>${LAYER_META[k].label}`;
+    c.onclick=()=>toggleLayer(k,!active.has(k));
+    el.appendChild(c);
+  }
+}
+function toggleLayer(k,on){
+  if(on) active.add(k); else active.delete(k);
+  document.querySelectorAll(`.chip[data-k="${k}"]`).forEach(c=>c.className='chip '+(on?'on':'off'));
+  drawBubbles(); updateLegend();
+  if(selected) drawPois(selected); else drawViewportPois();
+  if(selected) renderPanel(DATA.metros.find(x=>x.g===selected)); else renderPanel(null);
+}
+function updateLegend(){
+  const meta=METRIC[metric];
+  document.getElementById('legTitle').textContent=meta.label;
+  document.getElementById('legBar').style.background=
+    `linear-gradient(90deg, ${meta.scale.join(',')})`;
+  const vals=DATA.metros.map(valFor).filter(v=>v);
+  const mn=Math.min(...vals), mx=Math.max(...vals);
+  document.getElementById('legMin').textContent=meta.fmt(mn);
+  document.getElementById('legMax').textContent=meta.fmt(mx);
+  const hidden = DATA.metros.length - SHOWN;
+  document.getElementById('legNote').innerHTML=
+    (metric==='jp'||metric==='n'
+      ? 'area ∝ value · number = '+(metric==='jp'?'people':'places')
+      : 'colour ∝ value · all circles same size')
+    + (hidden>0 ? `<br><span style="color:#f0b429">top ${SHOWN} shown — zoom in for the other ${hidden}</span>` : '');
+}
+function bindRanks(){
+  document.querySelectorAll('.rank').forEach(el=>el.onclick=()=>selectMetro(el.dataset.g,true));
+}
+
+/* ---------------- init ---------------- */
+fetch('data/web/metros.json').then(r=>r.json()).then(d=>{
+  DATA=d;
+  const totJp=d.covered||d.metros.reduce((a,x)=>a+x.jp,0);
+  const usTot=d.us_total||totJp;
+  document.getElementById('natl').textContent=
+    `${usTot.toLocaleString()} in the US · ${d.metros.length} metros mapped (${(100*totJp/usTot).toFixed(0)}% coverage) · ${d.release.name}`;
+  buildChips(); drawBubbles(); updateLegend(); renderPanel(null);
+  fetch('data/web/points.json').then(r=>r.json()).then(p=>{POINTS=p;});
+}).catch(e=>{
+  document.getElementById('natl').textContent='data load failed: '+e;
+});
+
+document.getElementById('metric').onchange=e=>{
+  metric=e.target.value; drawBubbles(); updateLegend();
+  renderPanel(selected?DATA.metros.find(x=>x.g===selected):null);
+};
+map.on('dblclick',()=>{selected=null;poiLayer.clearLayers();outlineLayer.clearLayers();
+  map.flyTo([38.6,-96.5],4); drawBubbles(); renderPanel(null);});
+map.on('moveend',()=>{ drawBubbles(); if(!selected) drawViewportPois(); });
+map.on('zoomend',()=>{ drawBubbles(); });
+</script>
+</body>
+</html>

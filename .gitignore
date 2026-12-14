@@ -1,0 +1,18 @@
+# raw pipeline artifacts — regenerable, large, never committed
+build/
+.venv/
+out/
+
+# source data downloads
+build/*.parquet
+build/*.zip
+build/*.pkl
+build/cr_*.json
+
+# report output
+data/classify_report.txt
+
+# editor / os cruft
+__pycache__/
+*.pyc
+.DS_Store
