@@ -16,3 +16,4 @@ data/classify_report.txt
 __pycache__/
 *.pyc
 .DS_Store
+data/cr_B16001.json
